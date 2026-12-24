@@ -15,6 +15,10 @@ plugins:
     configPassword: "another password than the one of the node"
 ```
 
+## Shared nodes
+
+Whoever has the config password of a node can turn its sources off, replace its keys and send its searches to another server. Do not set one on a node you share with people you do not trust. The [SonaraSrc README](https://github.com/SonaraHQ/SonaraSrc/tree/dev#changing-the-config-at-runtime) lists the risks, such as the keys in the logs of the node.
+
 ## Build
 
 You need Rust, Node.js, pnpm and the [Tauri prerequisites](https://tauri.app/start/prerequisites/).
