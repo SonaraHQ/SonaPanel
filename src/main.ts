@@ -131,11 +131,12 @@ async function saveNode(event: SubmitEvent): Promise<void> {
 		return;
 	};
 
-	const data = new FormData(form), id = editing.id || crypto.randomUUID(), password = String(data.get('password'));
+	const data = new FormData(form), id = editing.id || crypto.randomUUID();
 	try {
 		nodes = await invoke<LavalinkNode[]>('save_node', {
 			node: { id, name: String(data.get('name')).trim(), url: String(data.get('url')).trim() },
-			password: password || null,
+			password: String(data.get('password')) || null,
+			configPassword: String(data.get('configPassword')) || null,
 		});
 	} catch (error) {
 		editError = String(error);
@@ -389,7 +390,7 @@ function draw(): void {
 		</aside>
 		<main>${node && session ? page(node, session) : html`<section class="card empty">
 			<h2>Add your first node</h2>
-			<p>Give its address and password to see its SonaraSrc settings and change them while it plays.</p>
+			<p>Give its address and passwords to see its SonaraSrc settings and change them while it plays.</p>
 			${notice ? html`<p class="notice failed">${notice.text}</p>` : nothing}
 			<button class="primary" @click=${() => openDialog({ id: '', name: '', url: '' })}>Add a node</button>
 		</section>`}</main>
@@ -399,8 +400,9 @@ function draw(): void {
 			<h2>${editing.id ? 'Edit node' : 'Add a node'}</h2>
 			<label>Name<input name="name" required maxlength="40" .value=${editing.name} placeholder="Lavalink 1"></label>
 			<label>Address<input name="url" type="url" required pattern="https?://.+" .value=${editing.url} placeholder="http://localhost:2333"></label>
-			<label>Password<input name="password" type="password" ?required=${!editing.id} placeholder=${editing.id ? 'Unchanged' : 'lavalink.server.password'}></label>
-			<p class="note">Windows keeps the password in its credential store. Outside your own network, use an https address, or the password travels in clear.</p>
+			<label>Node password<input name="password" type="password" ?required=${!editing.id} placeholder=${editing.id ? 'Unchanged' : 'lavalink.server.password'}></label>
+			<label>Config password<input name="configPassword" type="password" ?required=${!editing.id} placeholder=${editing.id ? 'Unchanged' : 'plugins.sonara.configPassword'}></label>
+			<p class="note">Windows keeps both passwords in its credential store. Outside your own network, use an https address, or they travel in clear.</p>
 			${editError ? html`<p class="notice failed" role="alert">${editError}</p>` : nothing}
 			<div class="actions">
 				${editing.id ? html`<button type="button" class="danger" @click=${() => editing && removeNode(editing.id)}>Remove</button>` : nothing}

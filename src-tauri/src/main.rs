@@ -8,8 +8,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tauri::{AppHandle, Manager, State};
 
-/// The passwords are in the Windows credential store under this name, one per node id. The page never receives them.
-const STORE: &str = "SonaPanel";
+/// The passwords are in the Windows credential store under these names, one per node id. The page never receives them.
+const NODE_PASSWORDS: &str = "SonaPanel";
+const CONFIG_PASSWORDS: &str = "SonaPanel config";
 
 #[derive(Serialize, Deserialize)]
 struct Node {
@@ -56,7 +57,7 @@ fn nodes(app: AppHandle) -> Result<Vec<Node>, Failure> {
 }
 
 #[tauri::command]
-fn save_node(app: AppHandle, mut node: Node, password: Option<String>) -> Result<Vec<Node>, Failure> {
+fn save_node(app: AppHandle, mut node: Node, password: Option<String>, config_password: Option<String>) -> Result<Vec<Node>, Failure> {
 	let url = Url::parse(&node.url)?;
 
 	if !matches!(url.scheme(), "http" | "https") {
@@ -67,8 +68,10 @@ fn save_node(app: AppHandle, mut node: Node, password: Option<String>) -> Result
 
 	let mut nodes = nodes(app.clone())?;
 
-	if let Some(password) = password {
-		Entry::new(STORE, &node.id)?.set_password(&password)?;
+	for (store, password) in [(NODE_PASSWORDS, password), (CONFIG_PASSWORDS, config_password)] {
+		if let Some(password) = password {
+			Entry::new(store, &node.id)?.set_password(&password)?;
+		}
 	}
 
 	if let Some(known) = nodes.iter_mut().find(|known| known.id == node.id) {
@@ -88,10 +91,14 @@ fn remove_node(app: AppHandle, id: &str) -> Result<Vec<Node>, Failure> {
 	nodes.retain(|node| node.id != id);
 	write(&app, &nodes)?;
 
-	match Entry::new(STORE, id)?.delete_credential() {
-		Ok(()) | Err(keyring::Error::NoEntry) => Ok(nodes),
-		Err(error) => Err(error.into()),
+	for store in [NODE_PASSWORDS, CONFIG_PASSWORDS] {
+		match Entry::new(store, id)?.delete_credential() {
+			Ok(()) | Err(keyring::Error::NoEntry) => {}
+			Err(error) => return Err(error.into()),
+		}
 	}
+
+	Ok(nodes)
 }
 
 #[tauri::command]
@@ -114,11 +121,17 @@ async fn ask(app: AppHandle, client: &Client, id: &str, method: Method, changes:
 		return Err(Failure("This node is not in the list any more".to_owned()));
 	};
 
-	let password = Entry::new(STORE, id)?.get_password()?;
+	let password = Entry::new(NODE_PASSWORDS, id)?.get_password()?;
+
+	let config_password = match Entry::new(CONFIG_PASSWORDS, id)?.get_password() {
+		Err(keyring::Error::NoEntry) => return Err(Failure("Add the config password of this node with \"Edit node\"".to_owned())),
+		password => password?,
+	};
 
 	let mut request = client
 		.request(method, format!("{}/v4/sonara/config", node.url))
-		.header("Authorization", password);
+		.header("Authorization", password.as_bytes())
+		.header("Sonara-Config-Password", config_password.as_bytes());
 
 	if let Some(changes) = changes {
 		request = request.json(&changes);
@@ -132,13 +145,13 @@ async fn ask(app: AppHandle, client: &Client, id: &str, method: Method, changes:
 
 	match response.status() {
 		StatusCode::OK => Ok(response.json().await?),
-		StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => Err(Failure("The node refuses this password".to_owned())),
 		StatusCode::NOT_FOUND | StatusCode::METHOD_NOT_ALLOWED => Err(Failure("This node has no SonaraSrc, or a version before 1.5.0".to_owned())),
 		status => {
 			let answer: Value = response.json().await.unwrap_or_default();
 
 			Err(Failure(match answer.get("message").and_then(Value::as_str) {
 				Some(message) => message.to_owned(),
+				None if matches!(status, StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN) => "Wrong node password".to_owned(),
 				None => format!("The node answered {status}"),
 			}))
 		}
