@@ -1,4 +1,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+#![expect(clippy::needless_pass_by_value, reason = "Tauri gives the arguments of a command by value")]
 
 use std::{error::Error, fs, io::ErrorKind, path::PathBuf, time::Duration};
 
@@ -19,13 +20,26 @@ struct Node {
 	url: String,
 }
 
-/// What the page shows when a command fails
+/// Why a command failed. The page has the words for it, in the language of the user.
 #[derive(Serialize)]
-struct Failure(String);
+#[serde(rename_all = "camelCase", tag = "kind", content = "detail")]
+enum Failure {
+	BadAddress,
+	UnknownNode,
+	NoConfigPassword,
+	NoSonaraSrc,
+	Unreachable,
+	Timeout,
+	WrongNodePassword,
+	WrongConfigPassword,
+	ConfigClosed,
+	/// The words of Windows or of the node
+	Other(String),
+}
 
 impl<E: Error> From<E> for Failure {
 	fn from(error: E) -> Self {
-		Self(error.to_string())
+		Self::Other(error.to_string())
 	}
 }
 
@@ -47,9 +61,8 @@ fn write(app: &AppHandle, nodes: &[Node]) -> Result<(), Failure> {
 	Ok(())
 }
 
-#[tauri::command]
-fn nodes(app: AppHandle) -> Result<Vec<Node>, Failure> {
-	match fs::read(file(&app)?) {
+fn read(app: &AppHandle) -> Result<Vec<Node>, Failure> {
+	match fs::read(file(app)?) {
 		Ok(content) => Ok(serde_json::from_slice(&content)?),
 		Err(error) if error.kind() == ErrorKind::NotFound => Ok(Vec::new()),
 		Err(error) => Err(error.into()),
@@ -57,16 +70,23 @@ fn nodes(app: AppHandle) -> Result<Vec<Node>, Failure> {
 }
 
 #[tauri::command]
-fn save_node(app: AppHandle, mut node: Node, password: Option<String>, config_password: Option<String>) -> Result<Vec<Node>, Failure> {
-	let url = Url::parse(&node.url)?;
+fn nodes(app: AppHandle) -> Result<Vec<Node>, Failure> {
+	read(&app)
+}
 
-	if !matches!(url.scheme(), "http" | "https") {
-		return Err(Failure("The address must start with http:// or https://".to_owned()));
-	}
+#[tauri::command]
+fn save_node(app: AppHandle, node: Node, password: Option<String>, config_password: Option<String>) -> Result<Vec<Node>, Failure> {
+	let url = Url::parse(&node.url)
+		.ok()
+		.filter(|url| matches!(url.scheme(), "http" | "https"))
+		.ok_or(Failure::BadAddress)?;
 
-	node.url = url.as_str().trim_end_matches('/').to_owned();
+	let node = Node {
+		url: url.as_str().trim_end_matches('/').to_owned(),
+		..node
+	};
 
-	let mut nodes = nodes(app.clone())?;
+	let mut nodes = read(&app)?;
 
 	for (store, password) in [(NODE_PASSWORDS, password), (CONFIG_PASSWORDS, config_password)] {
 		if let Some(password) = password {
@@ -87,7 +107,7 @@ fn save_node(app: AppHandle, mut node: Node, password: Option<String>, config_pa
 
 #[tauri::command]
 fn remove_node(app: AppHandle, id: &str) -> Result<Vec<Node>, Failure> {
-	let mut nodes = nodes(app.clone())?;
+	let mut nodes = read(&app)?;
 	nodes.retain(|node| node.id != id);
 	write(&app, &nodes)?;
 
@@ -117,14 +137,14 @@ async fn reset_config(app: AppHandle, client: State<'_, Client>, id: String) -> 
 }
 
 async fn ask(app: AppHandle, client: &Client, id: &str, method: Method, changes: Option<Value>) -> Result<Value, Failure> {
-	let Some(node) = nodes(app)?.into_iter().find(|node| node.id == id) else {
-		return Err(Failure("This node is not in the list any more".to_owned()));
+	let Some(node) = read(&app)?.into_iter().find(|node| node.id == id) else {
+		return Err(Failure::UnknownNode);
 	};
 
 	let password = Entry::new(NODE_PASSWORDS, id)?.get_password()?;
 
 	let config_password = match Entry::new(CONFIG_PASSWORDS, id)?.get_password() {
-		Err(keyring::Error::NoEntry) => return Err(Failure("Add the config password of this node with \"Edit node\"".to_owned())),
+		Err(keyring::Error::NoEntry) => return Err(Failure::NoConfigPassword),
 		password => password?,
 	};
 
@@ -139,23 +159,27 @@ async fn ask(app: AppHandle, client: &Client, id: &str, method: Method, changes:
 
 	let response = match request.send().await {
 		Ok(response) => response,
-		Err(error) if error.is_timeout() => return Err(Failure("The node did not answer within 10 seconds".to_owned())),
-		Err(_) => return Err(Failure("Nothing answers at this address. Is the node running?".to_owned())),
+		Err(error) if error.is_timeout() => return Err(Failure::Timeout),
+		Err(_) => return Err(Failure::Unreachable),
 	};
 
-	match response.status() {
-		StatusCode::OK => Ok(response.json().await?),
-		StatusCode::NOT_FOUND | StatusCode::METHOD_NOT_ALLOWED => Err(Failure("This node has no SonaraSrc, or a version before 1.5.0".to_owned())),
-		status => {
-			let answer: Value = response.json().await.unwrap_or_default();
+	let status = response.status();
 
-			Err(Failure(match answer.get("message").and_then(Value::as_str) {
-				Some(message) => message.to_owned(),
-				None if matches!(status, StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN) => "Wrong node password".to_owned(),
-				None => format!("The node answered {status}"),
-			}))
-		}
+	if status == StatusCode::OK {
+		return Ok(response.json().await?);
 	}
+
+	let answer: Value = response.json().await.unwrap_or_default();
+
+	// Lavalink refuses a password without a word, SonaraSrc says why
+	Err(match (status, answer.get("message").and_then(Value::as_str)) {
+		(StatusCode::NOT_FOUND | StatusCode::METHOD_NOT_ALLOWED, _) => Failure::NoSonaraSrc,
+		(StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN, None) => Failure::WrongNodePassword,
+		(StatusCode::UNAUTHORIZED, Some(_)) => Failure::WrongConfigPassword,
+		(StatusCode::FORBIDDEN, Some(_)) => Failure::ConfigClosed,
+		(_, Some(message)) => Failure::Other(message.to_owned()),
+		(status, None) => Failure::Other(status.to_string()),
+	})
 }
 
 fn main() -> Result<(), Box<dyn Error>> {
