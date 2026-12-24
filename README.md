@@ -51,10 +51,6 @@ The window is drawn with [egui](https://github.com/emilk/egui) and DirectX 12, V
 
 Start from the `dev` branch and open your pull request against it. `dev` is kept up to date with `main`, and every change is tested there before a release.
 
-## Security
-
-Please report security issues privately through GitHub Security Advisories for this repository rather than opening a public issue.
-
 ## License
 
 SonaPanel is under the [Apache License 2.0](LICENSE). The Archivo font is under the [SIL Open Font License](assets/Archivo-OFL.txt).
