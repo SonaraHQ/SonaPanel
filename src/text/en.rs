@@ -13,7 +13,7 @@ pub static TEXT: Text = Text {
 	node_password: "Node password",
 	config_password: "Config password",
 	unchanged: "Unchanged",
-	password_note: "Windows keeps both passwords in its credential store. Outside your own network, use an https address, or they travel in clear.",
+	password_note: "Your system keeps both passwords in its credential store. Outside your own network, use an https address, or they travel in clear.",
 	add: "Add",
 	save: "Save",
 	cancel: "Cancel",

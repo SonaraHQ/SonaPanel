@@ -13,7 +13,7 @@ pub static TEXT: Text = Text {
 	node_password: "Mot de passe du node",
 	config_password: "Mot de passe de la config",
 	unchanged: "Inchangé",
-	password_note: "Windows garde les deux mots de passe dans son coffre. Hors de votre réseau, utilisez une adresse https, sinon ils circulent en clair.",
+	password_note: "Votre système garde les deux mots de passe dans son coffre. Hors de votre réseau, utilisez une adresse https, sinon ils circulent en clair.",
 	add: "Ajouter",
 	save: "Enregistrer",
 	cancel: "Annuler",

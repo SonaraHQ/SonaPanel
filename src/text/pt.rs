@@ -13,7 +13,7 @@ pub static TEXT: Text = Text {
 	node_password: "Palavra-passe do nó",
 	config_password: "Palavra-passe da configuração",
 	unchanged: "Sem alterações",
-	password_note: "O Windows guarda as duas palavras-passe no seu cofre de credenciais. Fora da sua rede, use um endereço https; caso contrário, circulam sem cifra.",
+	password_note: "O seu sistema guarda as duas palavras-passe no seu cofre de credenciais. Fora da sua rede, use um endereço https; caso contrário, circulam sem cifra.",
 	add: "Adicionar",
 	save: "Guardar",
 	cancel: "Cancelar",

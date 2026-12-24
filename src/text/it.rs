@@ -13,7 +13,7 @@ pub static TEXT: Text = Text {
 	node_password: "Password del nodo",
 	config_password: "Password della configurazione",
 	unchanged: "Invariata",
-	password_note: "Windows conserva le due password nel suo archivio delle credenziali. Fuori dalla tua rete usa un indirizzo https, altrimenti viaggiano in chiaro.",
+	password_note: "Il tuo sistema conserva le due password nel suo archivio delle credenziali. Fuori dalla tua rete usa un indirizzo https, altrimenti viaggiano in chiaro.",
 	add: "Aggiungi",
 	save: "Salva",
 	cancel: "Annulla",

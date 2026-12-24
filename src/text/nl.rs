@@ -13,7 +13,7 @@ pub static TEXT: Text = Text {
 	node_password: "Wachtwoord van de node",
 	config_password: "Wachtwoord van de configuratie",
 	unchanged: "Ongewijzigd",
-	password_note: "Windows bewaart beide wachtwoorden in zijn referentiebeheer. Gebruik buiten je eigen netwerk een https-adres, anders worden ze onversleuteld verstuurd.",
+	password_note: "Je systeem bewaart beide wachtwoorden in zijn wachtwoordbeheer. Gebruik buiten je eigen netwerk een https-adres, anders worden ze onversleuteld verstuurd.",
 	add: "Toevoegen",
 	save: "Opslaan",
 	cancel: "Annuleren",

@@ -13,7 +13,7 @@ pub static TEXT: Text = Text {
 	node_password: "Hasło węzła",
 	config_password: "Hasło konfiguracji",
 	unchanged: "Bez zmian",
-	password_note: "Windows przechowuje oba hasła w swoim magazynie poświadczeń. Poza własną siecią używaj adresu https, inaczej są przesyłane bez szyfrowania.",
+	password_note: "Twój system przechowuje oba hasła w swoim magazynie poświadczeń. Poza własną siecią używaj adresu https, inaczej są przesyłane bez szyfrowania.",
 	add: "Dodaj",
 	save: "Zapisz",
 	cancel: "Anuluj",

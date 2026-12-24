@@ -14,8 +14,16 @@ serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 sys-locale = "0.3.2"
 ureq = { version = "3.6.0", default-features = false, features = ["json", "native-tls-no-default"] }
+wgpu = { version = "30.0.2", default-features = false }
+
 # eframe leaves the graphics API to the app: DirectX 12 is part of Windows
+[target.'cfg(windows)'.dependencies]
 wgpu = { version = "30.0.2", default-features = false, features = ["dx12"] }
+
+# OpenGL is for the computers without Vulkan
+[target.'cfg(target_os = "linux")'.dependencies]
+eframe = { version = "0.38.1", default-features = false, features = ["wayland", "x11"] }
+wgpu = { version = "30.0.2", default-features = false, features = ["gles", "vulkan"] }
 
 [dev-dependencies]
 egui_kittest = { version = "0.38.1", features = ["eframe"] }

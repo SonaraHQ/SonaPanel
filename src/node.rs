@@ -1,4 +1,4 @@
-//! The nodes of the user: their list on disk, their passwords in Windows, and the requests they answer.
+//! The nodes of the user: their list on disk, their passwords in the system, and the requests they answer.
 
 use std::{env, error::Error, fs, io::ErrorKind, path::PathBuf, time::Duration};
 
@@ -16,7 +16,7 @@ use crate::{
 	text::{self, Text},
 };
 
-/// The passwords are in the Windows credential store under these names, one per node id
+/// The passwords are in the credential store of the system under these names, one per node id
 const NODE_PASSWORDS: &str = "SonaPanel";
 const CONFIG_PASSWORDS: &str = "SonaPanel config";
 
@@ -37,7 +37,7 @@ pub enum Failure {
 	WrongNodePassword,
 	WrongConfigPassword,
 	ConfigClosed,
-	/// The words of Windows or of the node
+	/// The words of the system or of the node
 	Other(String),
 }
 
@@ -70,7 +70,13 @@ pub struct Store {
 
 impl Store {
 	pub fn open() -> Result<Self, env::VarError> {
-		Ok(Self::at(PathBuf::from(env::var("APPDATA")?).join("dev.sonarahq.sonapanel")))
+		let settings = if cfg!(windows) {
+			env::var("APPDATA")?.into()
+		} else {
+			env::var("XDG_CONFIG_HOME").map_or_else(|_| Ok(PathBuf::from(env::var("HOME")?).join(".config")), |folder| Ok(folder.into()))?
+		};
+
+		Ok(Self::at(settings.join("dev.sonarahq.sonapanel")))
 	}
 
 	pub fn at(folder: PathBuf) -> Self {
@@ -95,7 +101,7 @@ impl Store {
 		Ok(())
 	}
 
-	/// An empty password keeps the one that Windows has
+	/// An empty password keeps the one that is stored
 	pub fn save(&self, node: Node, password: &str, config_password: &str) -> Result<Vec<Node>, Failure> {
 		let mut nodes = self.nodes()?;
 
@@ -154,7 +160,7 @@ pub fn address(typed: &str) -> Result<String, Failure> {
 	}
 }
 
-/// The certificates are the ones Windows trusts. Following a redirect could send the passwords to another server
+/// The certificates are the ones the system trusts. Following a redirect could send the passwords to another server
 pub fn agent() -> Agent {
 	let tls = TlsConfig::builder()
 		.provider(TlsProvider::NativeTls)

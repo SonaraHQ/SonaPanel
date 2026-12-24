@@ -37,7 +37,8 @@ fn main() -> eframe::Result {
 		viewport: ViewportBuilder::default()
 			.with_inner_size([1180.0, 800.0])
 			.with_min_inner_size([860.0, 560.0])
-			.with_icon(Arc::new(icon)),
+			.with_icon(Arc::new(icon))
+			.with_app_id("dev.sonarahq.sonapanel"),
 		wgpu_options: WgpuConfiguration {
 			wgpu_setup: setup.into(),
 			..WgpuConfiguration::default()

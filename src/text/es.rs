@@ -13,7 +13,7 @@ pub static TEXT: Text = Text {
 	node_password: "Contraseña del nodo",
 	config_password: "Contraseña de la configuración",
 	unchanged: "Sin cambios",
-	password_note: "Windows guarda las dos contraseñas en su almacén de credenciales. Fuera de tu red, usa una dirección https; si no, viajan sin cifrar.",
+	password_note: "Tu sistema guarda las dos contraseñas en su almacén de credenciales. Fuera de tu red, usa una dirección https; si no, viajan sin cifrar.",
 	add: "Añadir",
 	save: "Guardar",
 	cancel: "Cancelar",

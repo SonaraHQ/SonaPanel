@@ -13,7 +13,7 @@ pub static TEXT: Text = Text {
 	node_password: "Node-Passwort",
 	config_password: "Konfigurationspasswort",
 	unchanged: "Unverändert",
-	password_note: "Windows speichert beide Passwörter in seiner Anmeldeinformationsverwaltung. Nutze außerhalb deines Netzwerks eine https-Adresse, sonst werden sie unverschlüsselt übertragen.",
+	password_note: "Dein System speichert beide Passwörter in seiner Passwortverwaltung. Nutze außerhalb deines Netzwerks eine https-Adresse, sonst werden sie unverschlüsselt übertragen.",
 	add: "Hinzufügen",
 	save: "Speichern",
 	cancel: "Abbrechen",

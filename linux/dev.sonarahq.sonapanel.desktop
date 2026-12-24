@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=SonaPanel
+Comment=Change the SonaraSrc settings of your Lavalink nodes while they play
+Exec=sonapanel
+Icon=dev.sonarahq.sonapanel
+Categories=AudioVideo;Audio;Settings;
