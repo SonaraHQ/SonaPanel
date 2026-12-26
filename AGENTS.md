@@ -40,7 +40,7 @@ The app is in `app/` and the version for the browser in `web/`. What both need, 
 - **Only the touched fields are sent.** The form carries the value the page showed, and the server compares. Otherwise "Apply to all nodes" would copy a whole node onto the others.
 - **Every page behind the password takes a `SignedIn`**, so that one that forgets the check doesn't compile.
 - **The panel works without its script**, which only hides the buttons while there is nothing to apply.
-- **The image** `ghcr.io/sonarahq/sonapanel-web` comes from `.github/workflows/docker.yml`: `test` from `dev`, the version and `latest` from a tag.
+- **The image** `ghcr.io/sonarahq/sonapanel-web` comes from `.github/workflows/docker.yml`: `dev` from the `dev` branch, the version and `latest` from a tag.
 
 ## Checking your work
 

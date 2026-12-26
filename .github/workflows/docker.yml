@@ -20,7 +20,7 @@ jobs:
                   persist-credentials: false
             - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
-            # v1.2.0 gives 1.2.0, 1.2 and latest. The dev branch gives test
+            # v1.2.0 gives 1.2.0, 1.2 and latest. The dev branch gives dev
             - id: meta
               uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
               with:
@@ -28,7 +28,7 @@ jobs:
                   tags: |
                       type=semver,pattern={{version}}
                       type=semver,pattern={{major}}.{{minor}}
-                      type=raw,value=test,enable=${{ github.ref == 'refs/heads/dev' }}
+                      type=raw,value=dev,enable=${{ github.ref == 'refs/heads/dev' }}
                   labels: |
                       org.opencontainers.image.title=SonaPanel Web
                       org.opencontainers.image.description=The SonaraSrc settings of your Lavalink nodes in a browser
@@ -61,3 +61,9 @@ jobs:
                   platforms: linux/amd64,linux/arm64
                   tags: ${{ steps.meta.outputs.tags }}
                   labels: ${{ steps.meta.outputs.labels }}
+
+            # The images that no longer have a name. The releases stay
+            - uses: dataaxiom/ghcr-cleanup-action@ac45a8c04b1eb4b27974ca79a0a74f344c93664b # v1.3.0
+              with:
+                  package: sonapanel-web
+                  delete-untagged: true
