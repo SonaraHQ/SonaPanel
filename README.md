@@ -27,7 +27,7 @@ A native app for Windows and Linux, written in Rust, that shows and changes the 
 
 ## In a browser
 
-SonaPanel Web shows the same settings in a browser, phone included. You run it yourself next to your nodes, with the Docker image `ghcr.io/sonarahq/sonapanel-web` or one file for any Linux distribution. It does not need the app. [Set it up](web/README.md#set-up)
+[SonaPanel Web](web/README.md) shows the same settings in a browser or on a phone. You host it yourself, with Docker or on any Linux distribution.
 
 ## Shared nodes
 
