@@ -25,27 +25,32 @@ A native app for Windows and Linux, written in Rust, that shows and changes the 
 
 3. Restart the node, then add it in SonaPanel with its address and both passwords.
 
+## In a browser
+
+SonaPanel Web shows the same settings in a browser, phone included. You run it yourself next to your nodes, with the Docker image `ghcr.io/sonarahq/sonapanel-web` or one file for any Linux distribution. It does not need the app. [Set it up](web/README.md#set-up)
+
 ## Shared nodes
 
 Whoever has the config password of a node can turn its sources off, replace its keys and send its searches to another server. Do not set one on a node you share with people you do not trust. The [SonaraSrc README](https://github.com/SonaraHQ/SonaraSrc#changing-the-config-at-runtime) lists the risks, such as the keys in the logs of the node.
 
 ## Build
 
-You need [Rust](https://rustup.rs), and the Windows SDK on Windows or `gcc`, `pkg-config` and the OpenSSL headers on Linux.
+The app is in the [`app`](app) folder. You need [Rust](https://rustup.rs), and the Windows SDK on Windows or `gcc`, `pkg-config` and the OpenSSL headers on Linux.
 
 ```sh
+cd app
 cargo build --release
 ```
 
-The app is in `target/release`. To make the Linux archive of a release on any system with Docker:
+The result is in `app/target/release`. To make the Linux archive of a release on any system with Docker, from the root of the repository:
 
 ```sh
-docker build -f linux/Dockerfile -o target/linux .
+docker build -f app/linux/Dockerfile -o app/target/linux .
 ```
 
 No GitHub workflow builds the app: the releases come from these commands. To add it to the menu of a Linux desktop, copy `sonapanel` to `~/.local/bin`, the `.desktop` file to `~/.local/share/applications` and the icon to `~/.local/share/icons`.
 
-The window is drawn with [egui](https://github.com/emilk/egui) and DirectX 12, Vulkan or OpenGL, without a web engine. To add a language, copy `src/text/en.rs`, translate it and list it in `src/text.rs`. A missing sentence does not compile.
+The window is drawn with [egui](https://github.com/emilk/egui) and DirectX 12, Vulkan or OpenGL, without a web engine. To add a language, copy `app/src/text/en.rs`, translate it and list it in `app/src/text/mod.rs`. A missing sentence does not compile.
 
 ## Contributing
 
@@ -53,4 +58,4 @@ Start from the `dev` branch and open your pull request against it. `dev` is kept
 
 ## License
 
-SonaPanel is under the [Apache License 2.0](LICENSE). The Archivo font is under the [SIL Open Font License](assets/Archivo-OFL.txt).
+SonaPanel is under the [Apache License 2.0](LICENSE). The Archivo font is under the [SIL Open Font License](app/assets/Archivo-OFL.txt).

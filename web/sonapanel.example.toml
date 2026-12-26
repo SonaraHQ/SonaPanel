@@ -1,0 +1,11 @@
+# The password that opens the panel, 12 characters or more. Use another one than those of your nodes
+password = ""
+
+# One block per node, in the order of the page
+[[nodes]]
+name = "Lavalink 1"
+url = "http://localhost:2333"
+# lavalink.server.password in the application.yml of the node
+password = "youshallnotpass"
+# plugins.sonara.configPassword in the same file
+config_password = ""

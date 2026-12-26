@@ -1,0 +1,18 @@
+# For Docker Desktop on Windows and macOS, where a container does not share the network of the machine.
+# In sonapanel.toml, a node of this machine is then at http://host.docker.internal:2333
+name: sonapanel-web
+
+services:
+    sonapanel-web:
+        image: ghcr.io/sonarahq/sonapanel-web:latest
+        container_name: sonapanel-web
+        restart: unless-stopped
+        environment:
+            HTTP_ADDR: 0.0.0.0:8090
+        ports:
+            - "127.0.0.1:8090:8090"
+        volumes:
+            - ./sonapanel.toml:/sonapanel.toml:ro
+        read_only: true
+        cap_drop: [ALL]
+        security_opt: ["no-new-privileges:true"]

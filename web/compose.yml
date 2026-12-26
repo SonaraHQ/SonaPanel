@@ -1,0 +1,17 @@
+# For Linux. With Docker Desktop on Windows or macOS, take compose.desktop.yml
+name: sonapanel-web
+
+services:
+    sonapanel-web:
+        image: ghcr.io/sonarahq/sonapanel-web:latest
+        container_name: sonapanel-web
+        restart: unless-stopped
+        # Reaches the nodes of this machine on localhost, and only answers there
+        network_mode: host
+        environment:
+            HTTP_ADDR: 127.0.0.1:8090
+        volumes:
+            - ./sonapanel.toml:/sonapanel.toml:ro
+        read_only: true
+        cap_drop: [ALL]
+        security_opt: ["no-new-privileges:true"]
