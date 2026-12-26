@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use serde::Deserialize;
 use serde_json::{Map, Number, Value};
 
-use crate::fields;
+use super::fields;
 
 #[derive(Deserialize, Clone, Default)]
 #[serde(rename_all = "camelCase")]

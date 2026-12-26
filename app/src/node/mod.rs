@@ -1,5 +1,8 @@
 //! The nodes of the user: their list on disk, their passwords in the system, and the requests they answer.
 
+pub mod config;
+pub mod fields;
+
 use std::{env, error::Error, fs, io::ErrorKind, path::PathBuf, time::Duration};
 
 use keyring::Entry;
@@ -11,10 +14,8 @@ use ureq::{
 	tls::{RootCerts, TlsConfig, TlsProvider},
 };
 
-use crate::{
-	config::Config,
-	text::{self, Text},
-};
+use self::config::Config;
+use crate::text::{self, Text};
 
 /// The passwords are in the credential store of the system under these names, one per node id
 const NODE_PASSWORDS: &str = "SonaPanel";

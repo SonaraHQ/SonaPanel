@@ -6,12 +6,16 @@ use eframe::egui::{
 	Align, Color32, CursorIcon, Direction, Frame, Id, Layout, Margin, Rect, Response, Role, Sense, Stroke, TextStyle, Ui, WidgetInfo, WidgetText, pos2, vec2,
 };
 
-use crate::{
-	config::{Config, Edit, Edits, Kind},
-	fields::{self, SERVICES, Service},
-	text::Text,
+use super::{
 	theme,
 	widgets::{self, Input, Mark, Tone},
+};
+use crate::{
+	node::{
+		config::{Config, Edit, Edits, Kind},
+		fields::{self, SERVICES, Service},
+	},
+	text::Text,
 };
 
 const SWITCH_COLUMN: f32 = 72.0;

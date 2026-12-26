@@ -18,13 +18,17 @@ use eframe::{
 use serde_json::{Map, Value};
 use ureq::{Agent, http::Method};
 
-use crate::{
+use super::{
 	board::Board,
-	config::{Config, Edits},
-	node::{self, Failure, Node, Store},
-	text::{self, LANGUAGES, Text},
 	theme,
 	widgets::{self, Input, Mark, Tone},
+};
+use crate::{
+	node::{
+		self, Failure, Node, Store,
+		config::{Config, Edits},
+	},
+	text::{self, LANGUAGES, Text},
 };
 
 #[derive(Default)]

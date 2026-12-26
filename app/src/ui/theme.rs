@@ -38,7 +38,7 @@ pub const RADIUS_CONTROL: CornerRadius = CornerRadius::same(8);
 pub const HAIRLINE: Stroke = Stroke { width: 1.0, color: LINE };
 pub const CONTROL_HEIGHT: f32 = 32.0;
 
-pub const ICON: &[u8] = include_bytes!("../assets/icon.png");
+pub const ICON: &[u8] = include_bytes!("../../assets/icon.png");
 
 /// Text in one of the weights and widths of the font
 pub fn styled(text: impl Into<String>, size: f32, weight: f32, width: f32) -> RichText {
@@ -67,7 +67,7 @@ pub fn install(context: &Context) {
 	let archivo = "Archivo".to_owned();
 
 	// The file opens on its semi-bold
-	let font = FontData::from_static(include_bytes!("../assets/Archivo.ttf")).tweak(FontTweak {
+	let font = FontData::from_static(include_bytes!("../../assets/Archivo.ttf")).tweak(FontTweak {
 		coords: VariationCoords::new([(b"wght", 400.0)]),
 		..FontTweak::default()
 	});

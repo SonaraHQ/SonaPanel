@@ -1,3 +1,4 @@
 .git
 .impeccable
-target
+**/target
+web

@@ -1,13 +1,8 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-mod board;
-mod config;
-mod fields;
 mod node;
-mod panel;
 mod text;
-mod theme;
-mod widgets;
+mod ui;
 
 use std::sync::Arc;
 
@@ -19,7 +14,10 @@ use eframe::{
 };
 use wgpu::{DeviceDescriptor, MemoryHints};
 
-use crate::{node::Store, panel::Panel};
+use crate::{
+	node::Store,
+	ui::{panel::Panel, theme},
+};
 
 fn main() -> eframe::Result {
 	let icon = icon_data::from_png_bytes(theme::ICON).map_err(|error| eframe::Error::AppCreation(error.into()))?;

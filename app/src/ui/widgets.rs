@@ -7,7 +7,7 @@ use eframe::egui::{
 	StrokeKind, TextBuffer, TextEdit, TextStyle, TextWrapMode, Ui, UiBuilder, WidgetInfo, WidgetText, emath::NumExt, lerp, pos2, vec2,
 };
 
-use crate::theme;
+use super::theme;
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum Tone {
