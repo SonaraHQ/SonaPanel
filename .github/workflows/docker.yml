@@ -43,7 +43,7 @@ jobs:
             - name: Try the image
               working-directory: web
               run: |
-                  sed 's/^password = .*/password = "only for this try"/' sonapanel.example.toml > sonapanel.toml
+                  sed 's/password = .*/password = "only for this try"/' sonapanel.example.toml > sonapanel.toml
                   docker compose up -d --pull never
                   curl -sSf --retry 10 --retry-delay 1 --retry-all-errors http://localhost:8090/sign-in | grep -q SonaPanel || { docker compose logs; exit 1; }
 
