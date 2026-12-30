@@ -123,30 +123,58 @@ impl Input<'_> {
 		// A list only: the layout of egui is the one that hides a password
 		let mut spaced = |ui: &Ui, text: &dyn TextBuffer, width: f32| galley(ui, theme::small(text.as_str(), theme::TEXT), width);
 
-		let edit = match self.list_height {
-			Some(height) => TextEdit::multiline(text)
-				.layouter(&mut spaced)
-				.min_size(vec2(0.0, height))
-				.font(FontId::proportional(theme::SMALL)),
-			None => TextEdit::singleline(text).min_size(vec2(0.0, theme::CONTROL_HEIGHT)),
+		let (edit, margin) = match self.list_height {
+			Some(height) => {
+				let edit = TextEdit::multiline(text)
+					.layouter(&mut spaced)
+					.min_size(vec2(0.0, height))
+					.font(FontId::proportional(theme::SMALL));
+
+				(
+					edit,
+					Margin {
+						left: 33,
+						..Margin::symmetric(9, 5)
+					},
+				)
+			}
+			None => (TextEdit::singleline(text).min_size(vec2(0.0, theme::CONTROL_HEIGHT)), Margin::symmetric(9, 7)),
 		};
 
-		let vertical = if self.list_height.is_some() { 5 } else { 7 };
+		let edit = edit
+			.id(self.id)
+			.password(self.password)
+			.hint_text(RichText::new(self.hint).color(theme::MUTED))
+			.desired_width(self.width)
+			.frame(
+				Frame::new()
+					.fill(theme::BACKGROUND)
+					.stroke(Stroke::new(1.0, line))
+					.corner_radius(theme::RADIUS_CONTROL)
+					.inner_margin(margin),
+			);
 
-		ui.add_enabled(
-			self.enabled,
-			edit.id(self.id)
-				.password(self.password)
-				.hint_text(RichText::new(self.hint).color(theme::MUTED))
-				.desired_width(self.width)
-				.frame(
-					Frame::new()
-						.fill(theme::BACKGROUND)
-						.stroke(Stroke::new(1.0, line))
-						.corner_radius(theme::RADIUS_CONTROL)
-						.inner_margin(Margin::symmetric(9, vertical)),
-				),
-		)
+		if self.list_height.is_none() {
+			return ui.add_enabled(self.enabled, edit);
+		}
+
+		let output = ui.add_enabled_ui(self.enabled, |ui| edit.show(ui)).inner;
+
+		// The lines are numbered: in most lists, the first one goes first. A long line that wraps counts once
+		let mut number = 0;
+		let mut is_new = true;
+
+		for row in &output.galley.rows {
+			if is_new {
+				number += 1;
+				let place = output.galley_pos + vec2(-12.0, row.pos.y + theme::LINE_HEIGHT / 2.0);
+				ui.painter()
+					.text(place, Align2::RIGHT_CENTER, number, FontId::proportional(theme::TINY), theme::MUTED);
+			}
+			is_new = row.ends_with_newline;
+		}
+
+		output.response.response
 	}
 }
 

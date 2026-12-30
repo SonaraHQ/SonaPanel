@@ -1,4 +1,4 @@
-//! The palette of `SonaMeta`. Violet marks what is not applied yet, green what is on, amber a warning, rose a failure.
+//! The palette of `SonaMeta`. Violet is the main line of a chart and marks what is not applied yet, green what is on, amber a warning, rose a failure.
 
 use std::{collections::BTreeMap, sync::Arc};
 
@@ -7,11 +7,11 @@ use eframe::egui::{
 	Vec2, Visuals, epaint::text::VariationCoords, style::ScrollStyle, vec2,
 };
 
-pub const SIDE: Color32 = Color32::from_rgb(15, 15, 17);
-pub const BACKGROUND: Color32 = Color32::from_rgb(20, 20, 22);
-pub const CARD: Color32 = Color32::from_rgb(24, 24, 27);
-pub const RAISED: Color32 = Color32::from_rgb(35, 35, 39);
-pub const RAISED_HIGH: Color32 = Color32::from_rgb(45, 45, 50);
+pub const SIDE: Color32 = Color32::from_rgb(14, 13, 17);
+pub const BACKGROUND: Color32 = Color32::from_rgb(19, 18, 23);
+pub const CARD: Color32 = Color32::from_rgb(27, 26, 32);
+pub const RAISED: Color32 = Color32::from_rgb(39, 37, 46);
+pub const RAISED_HIGH: Color32 = Color32::from_rgb(51, 48, 60);
 /// The color of the text at 8% and at 3%
 pub const LINE: Color32 = Color32::from_rgba_premultiplied(19, 19, 19, 20);
 pub const HOVER: Color32 = Color32::from_rgba_premultiplied(7, 7, 7, 8);

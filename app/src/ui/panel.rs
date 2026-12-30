@@ -10,8 +10,8 @@ use std::{
 use eframe::{
 	App,
 	egui::{
-		Align, CentralPanel, Color32, ColorImage, ComboBox, Context, CursorIcon, Frame, Id, Image, Key, Label, Layout, Margin, Modal, Panel as Side, Rect,
-		Response, RichText, Role, ScrollArea, Sense, Stroke, TextWrapMode, TextureHandle, TextureOptions, Ui, WidgetInfo, pos2, vec2,
+		Align, CentralPanel, Color32, ColorImage, ComboBox, Context, CursorIcon, Frame, Id, Image, Key, Label, Layout, Margin, Modal, Panel as Side, Pos2,
+		Rect, Response, RichText, Role, ScrollArea, Sense, Stroke, StrokeKind, TextWrapMode, TextureHandle, TextureOptions, Ui, WidgetInfo, pos2, vec2,
 	},
 	icon_data,
 };
@@ -20,13 +20,14 @@ use ureq::{Agent, http::Method};
 
 use super::{
 	board::Board,
-	theme,
+	metrics, theme,
 	widgets::{self, Input, Mark, Tone},
 };
 use crate::{
 	node::{
 		self, Failure, Node, Store,
 		config::{Config, Edits},
+		stats::{Monitor, Stats},
 	},
 	text::{self, LANGUAGES, Text},
 };
@@ -39,6 +40,7 @@ pub struct Session {
 	pub edits: Edits,
 	/// What this app sent: the node does not answer the secrets
 	sent: Map<String, Value>,
+	monitor: Monitor,
 }
 
 struct Notice {
@@ -70,10 +72,23 @@ enum Request {
 	Reset,
 }
 
-struct Answer {
-	id: String,
-	request: Request,
-	result: Result<Config, Failure>,
+enum Answer {
+	Config {
+		id: String,
+		request: Request,
+		result: Result<Config, Failure>,
+	},
+	Stats {
+		id: String,
+		result: Result<Stats, Failure>,
+	},
+}
+
+/// What the page shows of the selected node
+#[derive(Clone, Copy, PartialEq)]
+enum Menu {
+	Metrics,
+	Config,
 }
 
 pub struct Panel {
@@ -88,6 +103,7 @@ pub struct Panel {
 	pub nodes: Vec<Node>,
 	pub sessions: BTreeMap<String, Session>,
 	pub selected: String,
+	menu: Menu,
 	open: BTreeSet<&'static str>,
 
 	notice: Option<Notice>,
@@ -116,6 +132,7 @@ impl Panel {
 			nodes: Vec::new(),
 			sessions: BTreeMap::new(),
 			selected: String::new(),
+			menu: Menu::Metrics,
 			open: BTreeSet::new(),
 			notice: None,
 			form: None,
@@ -155,7 +172,9 @@ impl Panel {
 	/// The answer comes back in `receive`, so the window never waits
 	fn ask(&mut self, context: &Context, node: Node, request: Request) {
 		if matches!(request, Request::Read) {
-			self.sessions.entry(node.id.clone()).or_default().loading = true;
+			let session = self.sessions.entry(node.id.clone()).or_default();
+			session.loading = true;
+			session.monitor.ask_now();
 		}
 
 		let (agent, sender, context) = (self.agent.clone(), self.sender.clone(), context.clone());
@@ -168,23 +187,57 @@ impl Panel {
 			};
 
 			// The window can be closed before the node answers
-			if sender.send(Answer { id: node.id, request, result }).is_ok() {
+			if sender.send(Answer::Config { id: node.id, request, result }).is_ok() {
 				context.request_repaint();
 			}
 		});
 	}
 
+	/// The nodes whose turn has come, even while the window is hidden
+	fn ask_stats(&mut self, context: &Context) {
+		for node in &self.nodes {
+			let Some(left) = self.sessions.get_mut(&node.id).and_then(|session| session.monitor.wait()) else {
+				continue;
+			};
+
+			if !left.is_zero() {
+				context.request_repaint_after(left);
+				continue;
+			}
+
+			let (agent, sender, context, node) = (self.agent.clone(), self.sender.clone(), context.clone(), node.clone());
+
+			thread::spawn(move || {
+				let result = node::ask_stats(&agent, &node);
+
+				if sender.send(Answer::Stats { id: node.id, result }).is_ok() {
+					context.request_repaint();
+				}
+			});
+		}
+	}
+
 	fn receive(&mut self) {
 		while let Ok(answer) = self.receiver.try_recv() {
-			let name = self.nodes.iter().find(|node| node.id == answer.id).map(|node| node.name.clone());
+			let (id, request, result) = match answer {
+				Answer::Config { id, request, result } => (id, request, result),
+				Answer::Stats { id, result } => {
+					if let Some(session) = self.sessions.get_mut(&id) {
+						session.monitor.receive(result);
+					}
+					continue;
+				}
+			};
+
+			let name = self.nodes.iter().find(|node| node.id == id).map(|node| node.name.clone());
 
 			// The node can be removed before it answers
-			let (Some(name), Some(session)) = (name, self.sessions.get_mut(&answer.id)) else {
+			let (Some(name), Some(session)) = (name, self.sessions.get_mut(&id)) else {
 				self.finish_sending(None);
 				continue;
 			};
 
-			match (answer.request, answer.result) {
+			match (request, result) {
 				(Request::Read, result) => {
 					session.loading = false;
 					(session.config, session.failure) = match result {
@@ -254,8 +307,6 @@ impl Panel {
 	}
 
 	pub fn show(&mut self, ui: &mut Ui) {
-		self.receive();
-
 		let side = Side::left("nodes")
 			.exact_size(224.0)
 			.resizable(false)
@@ -278,17 +329,20 @@ impl Panel {
 		}
 
 		CentralPanel::default().frame(Frame::new().fill(theme::BACKGROUND)).show(ui, |ui| {
-			// Each node keeps its own place in the page
-			ScrollArea::vertical().id_salt(&self.selected).auto_shrink(false).show(ui, |ui| {
-				Frame::new().inner_margin(Margin::symmetric(32, 24)).show(ui, |ui| {
-					ui.spacing_mut().item_spacing.y = 16.0;
+			// Each node keeps its own place in each menu
+			ScrollArea::vertical()
+				.id_salt((&self.selected, self.menu == Menu::Config))
+				.auto_shrink(false)
+				.show(ui, |ui| {
+					Frame::new().inner_margin(Margin::symmetric(32, 24)).show(ui, |ui| {
+						ui.spacing_mut().item_spacing.y = 16.0;
 
-					match &selected {
-						Some(node) => self.page(ui, node),
-						None => self.welcome(ui),
-					}
+						match &selected {
+							Some(node) => self.page(ui, node),
+							None => self.welcome(ui),
+						}
+					});
 				});
-			});
 		});
 
 		self.dialog(ui.ctx());
@@ -343,6 +397,34 @@ impl Panel {
 				list.response.accessible_name(self.text.language);
 			});
 
+		// Without a node, the page only says how to add one
+		if self.nodes.is_empty() {
+			return;
+		}
+
+		ui.add_space(16.0);
+		ui.scope(|ui| {
+			ui.spacing_mut().item_spacing.y = 2.0;
+
+			for (menu, label) in [(Menu::Metrics, self.text.metrics), (Menu::Config, self.text.config)] {
+				let is_selected = menu == self.menu;
+				let (rect, response) = side_row(ui, label, 36.0, is_selected);
+
+				let color = if is_selected || response.hovered() { theme::TEXT } else { theme::SECOND };
+				menu_icon(ui, menu, pos2(rect.left() + 20.0, rect.center().y), color);
+
+				let place = rect.with_min_x(rect.left() + 40.0);
+				widgets::over(ui, place, Layout::left_to_right(Align::Center), |ui| {
+					ui.add(Label::new(theme::medium(label, theme::BODY).color(color)).sense(Sense::empty()))
+				});
+
+				if response.clicked() {
+					self.menu = menu;
+					self.notice = None;
+				}
+			}
+		});
+
 		ui.add_space(16.0);
 		ui.horizontal(|ui| {
 			ui.add_space(10.0);
@@ -355,7 +437,7 @@ impl Panel {
 			for node in &self.nodes {
 				let session = self.sessions.get(&node.id);
 
-				if node_row(ui, node, session, node.id == self.selected).clicked() {
+				if node_row(ui, node, session, node.id == self.selected, self.text).clicked() {
 					self.selected.clone_from(&node.id);
 					self.notice = None;
 				}
@@ -364,9 +446,12 @@ impl Panel {
 	}
 
 	fn welcome(&mut self, ui: &mut Ui) {
-		widgets::card().show(ui, |ui| {
-			ui.set_width(ui.available_width().min(494.0));
-			ui.label(theme::heading(self.text.first_node));
+		ui.add_space((ui.available_height() / 2.0 - 160.0).max(0.0));
+
+		ui.vertical_centered(|ui| {
+			ui.set_max_width(400.0);
+			ui.add(Image::new(&self.logo).fit_to_exact_size(vec2(80.0, 80.0)));
+			ui.label(theme::styled(self.text.first_node, 26.0, 600.0, 116.0));
 			widgets::paragraph(ui, theme::body(self.text.first_node_help, theme::SECOND));
 
 			if let Some(notice) = &self.notice {
@@ -383,6 +468,11 @@ impl Panel {
 		self.title(ui, node);
 
 		let Some(session) = self.sessions.get_mut(&node.id) else { return };
+
+		if self.menu == Menu::Metrics {
+			metrics::show(ui, &session.monitor, self.text);
+			return;
+		}
 
 		let Some(config) = &session.config else {
 			widgets::card().show(ui, |ui| {
@@ -423,9 +513,10 @@ impl Panel {
 	fn title(&mut self, ui: &mut Ui, node: &Node) {
 		let session = self.sessions.get(&node.id);
 		let is_loading = session.is_some_and(|session| session.loading);
-		let is_changed = session
-			.and_then(|session| session.config.as_ref())
-			.is_some_and(|config| !config.changed.is_empty());
+		let is_changed = self.menu == Menu::Config
+			&& session
+				.and_then(|session| session.config.as_ref())
+				.is_some_and(|config| !config.changed.is_empty());
 
 		let mut labels = vec![self.text.refresh, self.text.edit_node];
 		if is_changed {
@@ -491,7 +582,10 @@ impl Panel {
 
 	/// Always in sight: the answer of the node comes where the button was
 	fn footer(&mut self, ui: &mut Ui, node: &Node) {
-		let edits = self.sessions.get(&node.id).map_or(0, |session| session.edits.len());
+		let edits = match self.menu {
+			Menu::Metrics => 0,
+			Menu::Config => self.sessions.get(&node.id).map_or(0, |session| session.edits.len()),
+		};
 		if edits == 0 && self.notice.is_none() {
 			return;
 		}
@@ -622,7 +716,11 @@ impl Panel {
 				form_field(ui, text.node_password, unchanged("lavalink.server.password"), true, &mut form.password);
 				form_field(
 					ui,
-					text.config_password,
+					&if is_new {
+						format!("{} ({})", text.config_password, text.optional)
+					} else {
+						text.config_password.to_owned()
+					},
 					unchanged("plugins.sonara.configPassword"),
 					true,
 					&mut form.config_password,
@@ -646,8 +744,7 @@ impl Panel {
 				// The Enter key that opened the dialog does not save it
 				let is_typed = form.is_focused && ui.input(|input| input.key_pressed(Key::Enter));
 
-				let is_filled =
-					!form.name.trim().is_empty() && !form.url.trim().is_empty() && (!is_new || !form.password.is_empty() && !form.config_password.is_empty());
+				let is_filled = !form.name.trim().is_empty() && !form.url.trim().is_empty() && (!is_new || !form.password.is_empty());
 
 				ui.horizontal(|ui| {
 					if !is_new && widgets::button(ui, text.remove, Tone::Danger).clicked() {
@@ -698,6 +795,11 @@ impl Panel {
 
 		match saved {
 			Ok((nodes, node)) => {
+				let is_moved = self.nodes.iter().any(|known| known.id == id && known.url != node.url);
+				if is_moved && let Some(session) = self.sessions.get_mut(&id) {
+					session.monitor = Monitor::default();
+				}
+
 				self.nodes = nodes;
 				self.selected = id;
 				self.notice = None;
@@ -725,6 +827,11 @@ impl Panel {
 }
 
 impl App for Panel {
+	fn logic(&mut self, context: &Context, _frame: &mut eframe::Frame) {
+		self.receive();
+		self.ask_stats(context);
+	}
+
 	fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
 		self.show(ui);
 	}
@@ -741,43 +848,103 @@ fn new_id() -> String {
 	SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos().to_string()
 }
 
-fn node_row(ui: &mut Ui, node: &Node, session: Option<&Session>, is_selected: bool) -> Response {
-	let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), 36.0), Sense::click());
-	response.widget_info(|| WidgetInfo::selected(Role::Button, true, is_selected, &node.name));
+/// A line of the side that can be selected, with nothing written on it yet
+fn side_row(ui: &mut Ui, label: &str, height: f32, is_selected: bool) -> (Rect, Response) {
+	let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::click());
+	response.widget_info(|| WidgetInfo::selected(Role::Button, true, is_selected, label));
 
-	let is_lit = is_selected || response.hovered();
-	if is_lit {
+	if is_selected {
 		ui.painter()
-			.rect_filled(rect, theme::RADIUS_CONTROL, if is_selected { theme::RAISED } else { theme::CARD });
+			.rect(rect, theme::RADIUS_CONTROL, theme::RAISED, theme::HAIRLINE, StrokeKind::Inside);
+	} else if response.hovered() {
+		ui.painter().rect_filled(rect, theme::RADIUS_CONTROL, theme::CARD);
 	}
 
-	let lamp = match session {
-		Some(session) if !session.loading => {
-			if session.config.is_some() {
-				theme::GOOD
-			} else {
-				theme::BAD
+	(rect, response.on_hover_cursor(CursorIcon::PointingHand))
+}
+
+/// Three levels for the metrics, two sliders for the config
+fn menu_icon(ui: &Ui, menu: Menu, center: Pos2, color: Color32) {
+	let painter = ui.painter();
+	let stroke = Stroke::new(1.5, color);
+
+	match menu {
+		Menu::Metrics => {
+			for (x, height) in [(-5.0, 6.0), (0.0, 12.0), (5.0, 9.0)] {
+				painter.vline(center.x + x, center.y + 6.0 - height..=center.y + 6.0, stroke);
 			}
 		}
-		_ => theme::RAISED_HIGH,
+		Menu::Config => {
+			for (y, knob) in [(-4.0, 3.0), (4.0, -3.0)] {
+				painter.hline(center.x - 7.0..=center.x + 7.0, center.y + y, stroke);
+				painter.circle(center + vec2(knob, y), 2.0, theme::SIDE, stroke);
+			}
+		}
+	}
+}
+
+fn node_row(ui: &mut Ui, node: &Node, session: Option<&Session>, is_selected: bool, text: &Text) -> Response {
+	let (rect, response) = side_row(ui, &node.name, 52.0, is_selected);
+	let is_lit = is_selected || response.hovered();
+
+	let monitor = session.map(|session| &session.monitor);
+	let stats = monitor.and_then(Monitor::now);
+
+	let color = match (stats, session.and_then(|session| session.failure.as_ref())) {
+		// These two only have no settings to show
+		(Some(_), None | Some(Failure::NoConfigPassword | Failure::NoSonaraSrc)) => theme::GOOD,
+		(Some(_), Some(_)) => theme::WARNING,
+		(None, _) if monitor.is_some_and(|monitor| monitor.failure.is_some()) => theme::BAD,
+		(None, _) => theme::RAISED_HIGH,
 	};
-	ui.painter().circle_filled(pos2(rect.left() + 14.0, rect.center().y), 4.0, lamp);
+
+	// The last hour in four moments, as the levels of a mixing desk: flat when nothing plays
+	let samples = monitor.filter(|_| stats.is_some()).map(|monitor| &monitor.samples);
+	let playing = |back: usize| {
+		samples
+			.and_then(|samples| samples.iter().rev().nth(back * samples.len() / 4))
+			.map_or(0.0, |(_, stats)| stats.playing_players)
+	};
+	let highest = samples.into_iter().flatten().map(|(_, stats)| stats.playing_players).fold(1.0, f32::max);
+
+	for (back, x) in [(3, 11.0), (2, 16.0), (1, 21.0), (0, 26.0)] {
+		let height = 3.0 + 13.0 * playing(back) / highest;
+		let bar = Rect::from_min_size(pos2(rect.left() + x, rect.center().y + 8.0 - height), vec2(3.0, height));
+		ui.painter().rect_filled(bar, 1.0, color);
+	}
 
 	let edits = session.map_or(0, |session| session.edits.len());
 	let mut right = rect.right() - 10.0;
-	if edits > 0 {
-		widgets::count_ending_at(ui, right, rect.center().y, edits.to_string());
-		right -= 34.0;
-	}
 
 	let color = if is_lit { theme::TEXT } else { theme::SECOND };
 	let name = theme::medium(node.name.as_str(), theme::BODY).color(color);
-	let place = Rect::from_x_y_ranges(rect.left() + 28.0..=right, rect.y_range());
+	let mut line = rect.y_range();
+
+	if let Some(stats) = stats {
+		let playing = (text.node_playing)(&metrics::number(text, stats.playing_players));
+		let load = format!("CPU {}", metrics::percent(text, stats.cpu.lavalink_load));
+		let below = Rect::from_x_y_ranges(rect.left() + 40.0..=right, rect.center().y..=rect.bottom() - 6.0);
+		line.max = rect.center().y;
+		line.min += 6.0;
+
+		for (words, layout) in [(load, Layout::right_to_left(Align::Center)), (playing, Layout::left_to_right(Align::Center))] {
+			let words = theme::small(words, theme::MUTED).size(theme::TINY);
+			widgets::over(ui, below, layout, |ui| ui.add(Label::new(words).truncate().sense(Sense::empty())));
+		}
+	}
+
+	if edits > 0 {
+		widgets::count_ending_at(ui, right, line.center(), edits.to_string());
+		right -= 34.0;
+	}
+
+	let place = Rect::from_x_y_ranges(rect.left() + 40.0..=right, line);
+
 	widgets::over(ui, place, Layout::left_to_right(Align::Center), |ui| {
 		ui.add(Label::new(name).truncate().sense(Sense::empty()))
 	});
 
-	response.on_hover_cursor(CursorIcon::PointingHand)
+	response
 }
 
 fn notice_line(ui: &mut Ui, notice: &Notice) {
@@ -835,6 +1002,7 @@ mod tests {
 		let panel = app.state_mut();
 		panel.text = text::known("en").unwrap_or(panel.text);
 		panel.selected = "1".to_owned();
+		panel.menu = Menu::Config;
 		panel.nodes.push(Node {
 			id: "1".to_owned(),
 			name: "Lavalink 1".to_owned(),

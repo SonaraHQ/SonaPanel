@@ -2,6 +2,7 @@
 
 pub mod config;
 pub mod fields;
+pub mod stats;
 
 use std::{env, error::Error, fs, io::ErrorKind, path::PathBuf, time::Duration};
 
@@ -14,7 +15,7 @@ use ureq::{
 	tls::{RootCerts, TlsConfig, TlsProvider},
 };
 
-use self::config::Config;
+use self::{config::Config, stats::Stats};
 use crate::text::{self, Text};
 
 /// The passwords are in the credential store of the system under these names, one per node id
@@ -220,4 +221,30 @@ pub fn ask(agent: &Agent, node: &Node, method: Method, changes: Option<&Map<Stri
 		(_, Some(message)) => Failure::Other(message.to_owned()),
 		(status, None) => Failure::Other(status.to_string()),
 	})
+}
+
+/// Any Lavalink node answers this one, with its own password only
+pub fn ask_stats(agent: &Agent, node: &Node) -> Result<Stats, Failure> {
+	let password = Entry::new(NODE_PASSWORDS, &node.id)?.get_password()?;
+
+	let request = Request::builder()
+		.uri(format!("{}/v4/stats", node.url))
+		.header("Authorization", HeaderValue::from_bytes(password.as_bytes())?)
+		.body(())?;
+
+	let answer = agent.run(request).and_then(|mut response| match response.status() {
+		StatusCode::OK => Ok(Ok(response.body_mut().read_json()?)),
+		status => Ok(Err(status)),
+	});
+
+	match answer {
+		Ok(Ok(stats)) => Ok(stats),
+		Ok(Err(StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN)) => Err(Failure::WrongNodePassword),
+		// The proxy in front of a node answers this while the node restarts
+		Ok(Err(status)) if status.is_server_error() => Err(Failure::Unreachable),
+		Ok(Err(status)) => Err(Failure::Other(status.to_string())),
+		Err(ureq::Error::Timeout(_)) => Err(Failure::Timeout),
+		Err(ureq::Error::Json(error)) => Err(error.into()),
+		Err(_) => Err(Failure::Unreachable),
+	}
 }

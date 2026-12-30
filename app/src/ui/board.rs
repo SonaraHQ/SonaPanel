@@ -400,7 +400,7 @@ impl<'a> Board<'a> {
 	}
 }
 
-fn card_of_width(ui: &mut Ui, width: f32, content: impl FnOnce(&mut Ui)) -> Rect {
+pub fn card_of_width(ui: &mut Ui, width: f32, content: impl FnOnce(&mut Ui)) -> Rect {
 	ui.vertical(|ui| {
 		ui.set_width(width);
 		widgets::card()
