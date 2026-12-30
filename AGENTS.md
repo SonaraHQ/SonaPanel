@@ -6,12 +6,12 @@ Codex, Cursor, Windsurf, Zed, Jules and most other agents read this file directl
 
 ## What SonaPanel is
 
-SonaPanel is a native app for Windows and Linux that shows and changes the [SonaraSrc](https://github.com/SonaraHQ/SonaraSrc) settings of Lavalink nodes while they play. It is written in Rust with [egui](https://github.com/emilk/egui), and talks to one route of each node: `/v4/sonara/config`.
+SonaPanel is a native app for Windows and Linux that shows the metrics of Lavalink nodes, and shows and changes their [SonaraSrc](https://github.com/SonaraHQ/SonaraSrc) settings while they play. It is written in Rust with [egui](https://github.com/emilk/egui), and talks to two routes of each node: `/v4/stats`, every 30 seconds, and `/v4/sonara/config`.
 
 The app is in `app/` and the version for the browser in `web/`. What both need, such as the Rust version, stays at the root.
 
-- `app/src/node/`: the list of nodes on disk, their passwords and the requests, then the settings a node answers (`config.rs`), and their order, labels and hints (`fields.rs`).
-- `app/src/ui/`: the page (`panel.rs`), the cards of a node (`board.rs`), the controls (`widgets.rs`) and the palette (`theme.rs`).
+- `app/src/node/`: the list of nodes on disk, their passwords and the requests, then the settings a node answers (`config.rs`), their order, labels and hints (`fields.rs`), and its metrics of the last hour (`stats.rs`).
+- `app/src/ui/`: the page (`panel.rs`), the settings of a node (`board.rs`), its charts (`metrics.rs`), the controls (`widgets.rs`) and the palette (`theme.rs`).
 - `app/src/text/`: every sentence, in eight languages.
 - `web/`: the version for the browser, a Rust project of its own. See [below](#the-browser-version).
 
@@ -34,12 +34,12 @@ The app is in `app/` and the version for the browser in `web/`. What both need, 
 
 ## The browser version
 
-`web/` is a server that people run next to their nodes. It has its own `Cargo.toml`, and shares no code with the app: keep it that way. `src/node/` and `src/text/` do the same work as in the app, so a new setting goes in both. `src/door.rs` is the password and the sessions, and `src/pages/` the pages, their routes and their files.
+`web/` is a server that people run next to their nodes. It has its own `Cargo.toml`, and shares no code with the app: keep it that way. `src/node/` and `src/text/` do the same work as in the app, so a new setting goes in both. `src/door.rs` is the password and the sessions, and `src/pages/` the pages, their routes and their files. The server itself asks each node for its metrics every 30 seconds and keeps a day of them in memory (`src/node/stats.rs`), then draws the charts as SVG (`src/pages/metrics.rs`).
 
 - **Passwords:** they come from `web/sonapanel.toml`, which Git and Docker ignore. Never put one in a page, a log or an error message.
 - **Only the touched fields are sent.** The form carries the value the page showed, and the server compares. Otherwise "Apply to all nodes" would copy a whole node onto the others.
 - **Every page behind the password takes a `SignedIn`**, so that one that forgets the check doesn't compile.
-- **The panel works without its script**, which only hides the buttons while there is nothing to apply.
+- **The panel works without its script**, which only hides the buttons while there is nothing to apply, renews the metrics and shows the numbers under the pointer.
 - **The image** `ghcr.io/sonarahq/sonapanel-web` comes from `.github/workflows/docker.yml`: `dev` from the `dev` branch, the version and `latest` from a tag.
 
 ## Checking your work

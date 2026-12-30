@@ -1,10 +1,11 @@
 # SonaPanel
 
-A native app for Windows and Linux, written in Rust, that shows and changes the [SonaraSrc](https://github.com/SonaraHQ/SonaraSrc) settings of your Lavalink nodes while they play. It is optional: SonaraSrc works the same without it.
+A native app for Windows and Linux, written in Rust, that shows the metrics of your Lavalink nodes, and changes their [SonaraSrc](https://github.com/SonaraHQ/SonaraSrc) settings while they play. It is optional: SonaraSrc works the same without it.
 
 ![The settings of a node in SonaPanel](.github/screenshot.png)
 
-- **Several nodes:** add each one with its address and its two passwords, then apply a change to one node or to all of them.
+- **Metrics:** players, processor and memory of each node over the last hour, on any Lavalink 4 node.
+- **Several nodes:** add each one with its address and its passwords, then apply a change to one node or to all of them.
 - **Temporary by design:** a change lasts until the node restarts. "Copy for application.yml" gives the lines that make it permanent.
 - **Secrets stay on the node:** it only says whether a key is set. You can replace or clear it, never read it.
 - **Languages:** English, French, German, Spanish, Italian, Portuguese, Dutch and Polish. The app starts in the first language of your system that it speaks. What a node answers itself stays in English.
@@ -27,7 +28,7 @@ A native app for Windows and Linux, written in Rust, that shows and changes the 
 
 ## In a browser
 
-[SonaPanel Web](web/README.md) shows the same settings in a browser or on a phone. You host it yourself, with Docker or on any Linux distribution.
+[SonaPanel Web](web/README.md) shows the same metrics and settings in a browser or on a phone. You host it yourself, with Docker or on any Linux distribution.
 
 ## Shared nodes
 
