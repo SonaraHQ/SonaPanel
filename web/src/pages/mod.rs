@@ -1,10 +1,11 @@
 use leptos::prelude::*;
 
 pub mod assets;
+mod metrics;
 pub mod routes;
 
 use crate::{
-	door::SignedIn,
+	door::{SignedIn, lock},
 	node::{
 		Failure, Node,
 		config::{CLEAR, Config, Edit, Edits, Kind, NOW, WAS},
@@ -38,7 +39,7 @@ fn document(text: &Text, title: &str, class: &'static str, content: impl IntoVie
 			<head>
 				<meta charset="utf-8"/>
 				<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/>
-				<meta name="theme-color" content="#0f0f11"/>
+				<meta name="theme-color" content="#0e0d11"/>
 				<title>{title.to_owned()}</title>
 				<link rel="icon" href=assets::address("logo.svg")/>
 				<link rel="apple-touch-icon" href=assets::address("touch.webp")/>
@@ -88,14 +89,24 @@ pub fn door(text: &'static Text, refusal: Option<&'static str>) -> String {
 	document(text, "SonaPanel", "door", content)
 }
 
+#[derive(Clone, Copy)]
+pub enum Menu<'a> {
+	Metrics {
+		hours: u32,
+	},
+	Config {
+		config: &'a Result<Config, Failure>,
+		/* What was typed, when it could not be applied */
+		edits: &'a Edits,
+	},
+}
+
 /* The page of a node */
 pub struct NodePage<'a> {
 	pub nodes: &'a [Node],
 	pub node: &'a Node,
 	pub number: usize,
-	pub config: &'a Result<Config, Failure>,
-	/* What was typed, when it could not be applied */
-	pub edits: &'a Edits,
+	pub menu: Menu<'a>,
 	pub notice: Option<Notice>,
 	pub text: &'static Text,
 }
@@ -106,16 +117,40 @@ impl NodePage<'_> {
 			nodes,
 			node,
 			number,
-			config,
-			edits,
+			menu,
 			text,
 			..
 		} = *self;
 
 		let address = format!("/nodes/{number}");
+		let is_metrics = matches!(menu, Menu::Metrics { .. });
+
+		/* Another node opens on the same menu */
+		let (here, end) = match menu {
+			Menu::Metrics { hours: 1 } => (address.clone(), String::new()),
+			Menu::Metrics { hours } => (format!("{address}?hours={hours}"), format!("?hours={hours}")),
+			Menu::Config { .. } => (format!("{address}/config"), "/config".to_owned()),
+		};
 
 		let links = nodes.iter().zip(1..).map(|(node, other)| {
-			view! { <a href=format!("/nodes/{other}") aria-current=(other == number).then_some("page")>{node.name.clone()}</a> }
+			let monitor = lock(&node.monitor);
+
+			let facts = monitor.now.as_ref().and_then(|now| now.as_ref().ok()).map(|stats| {
+				view! {
+					<small>
+						<span>{(text.node_playing)(&metrics::number(text, stats.playing_players))}</span>
+						<span>{format!("CPU {}", metrics::percent(text, stats.cpu.lavalink_load))}</span>
+					</small>
+				}
+			});
+
+			view! {
+				<a href=format!("/nodes/{other}{end}") aria-current=(other == number).then_some("page")>
+					{metrics::levels(&monitor)}
+					<span>{node.name.clone()}</span>
+					{facts}
+				</a>
+			}
 		});
 
 		let notice = self.notice.as_ref().map(|notice| {
@@ -124,23 +159,49 @@ impl NodePage<'_> {
 			view! { <p class="notice" class:bad=notice.is_bad role=role>{notice.text.clone()}</p> }
 		});
 
-		let is_changed = config.as_ref().is_ok_and(|config| !config.changed.is_empty());
+		let (content, is_changed) = match menu {
+			Menu::Metrics { hours } => (metrics::charts(&lock(&node.monitor), hours, &address, text).into_any(), false),
+			Menu::Config { config: Ok(config), edits } => {
+				let nodes = nodes.iter().filter(|node| node.has_config()).count();
 
-		let content = match config {
-			Ok(config) => Board { config, edits, text }.view(&address, &node.name, nodes.len()).into_any(),
-			Err(failure) => view! {
-				<section class="card">
-					<h2>{text.unreadable}</h2>
-					<p>{failure.explain(text).to_owned()}</p>
-				</section>
+				(
+					Board { config, edits, text }.view(&here, &node.name, nodes).into_any(),
+					!config.changed.is_empty(),
+				)
 			}
-			.into_any(),
+			Menu::Config { config: Err(failure), .. } => {
+				let card = view! {
+					<section class="card">
+						<h2>{text.unreadable}</h2>
+						<p>{failure.explain(text).to_owned()}</p>
+					</section>
+				};
+
+				(card.into_any(), false)
+			}
 		};
 
 		let page = view! {
 			<header>
 				{brand()}
-				<nav aria-label=text.nodes>{links.collect_view()}</nav>
+				<nav class="menu">
+					<a href=address.clone() aria-current=is_metrics.then_some("page")>
+						<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M3 14V8M8 14V2M13 14V5"></path></svg>
+						{text.metrics}
+					</a>
+					<a href=format!("{address}/config") aria-current=(!is_metrics).then_some("page")>
+						<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+							<path d="M1 4h8M13 4h2M1 12h2M7 12h8"></path>
+							<circle cx="11" cy="4" r="2"></circle>
+							<circle cx="5" cy="12" r="2"></circle>
+						</svg>
+						{text.config}
+					</a>
+				</nav>
+				<nav class="nodes" aria-label=text.nodes>
+					<h2>{text.nodes}</h2>
+					{links.collect_view()}
+				</nav>
 				<form method="post" action="/sign-out"><button class="quiet">{text.sign_out}</button></form>
 			</header>
 			<main>
@@ -149,9 +210,9 @@ impl NodePage<'_> {
 						<h1>{node.name.clone()}</h1>
 						<p>{node.address().to_owned()}</p>
 					</div>
-					<a class="button" href=address.clone()>{text.refresh}</a>
+					<a class="button" href=here.clone()>{text.refresh}</a>
 					{is_changed.then(|| view! {
-						<form method="post" action=format!("{address}/reset")><button>{text.back_to_yaml}</button></form>
+						<form method="post" action=format!("{here}/reset")><button>{text.back_to_yaml}</button></form>
 					})}
 				</div>
 				{notice}

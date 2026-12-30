@@ -7,5 +7,5 @@ name = "Lavalink 1"
 url = "http://localhost:2333"
 # lavalink.server.password in the application.yml of the node
 password = "youshallnotpass"
-# plugins.sonara.configPassword in the same file
+# plugins.sonara.configPassword in the same file. Without it, the panel only shows the metrics of the node
 config_password = ""

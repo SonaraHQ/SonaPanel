@@ -2,8 +2,9 @@
 
 pub mod config;
 pub mod fields;
+pub mod stats;
 
-use std::time::Duration;
+use std::{sync::Mutex, time::Duration};
 
 use reqwest::{
 	Certificate, Client, Method, StatusCode, Url,
@@ -14,7 +15,10 @@ use serde::Deserialize;
 use serde_json::{Map, Value};
 use webpki_root_certs::TLS_SERVER_ROOT_CERTS;
 
-use self::config::Config;
+use self::{
+	config::Config,
+	stats::{Monitor, Stats},
+};
 use crate::{Site, text::Text};
 
 #[derive(Deserialize)]
@@ -23,10 +27,15 @@ pub struct Node {
 	pub name: String,
 	url: String,
 	password: String,
+	/* Without it, the node only shows its metrics */
+	#[serde(default)]
 	config_password: String,
+	#[serde(skip)]
+	pub monitor: Mutex<Monitor>,
 }
 
 pub enum Failure {
+	NoConfigPassword,
 	NoSonaraSrc,
 	Unreachable,
 	Timeout,
@@ -40,6 +49,7 @@ pub enum Failure {
 impl Failure {
 	pub fn explain<'a>(&'a self, text: &Text) -> &'a str {
 		match self {
+			Self::NoConfigPassword => text.no_config_password,
 			Self::NoSonaraSrc => text.no_sonara_src,
 			Self::Unreachable => text.unreachable,
 			Self::Timeout => text.timeout,
@@ -85,9 +95,13 @@ impl Node {
 			anyhow::bail!("the url of the node \"{name}\" must start with http:// or https://");
 		}
 
+		if self.password.is_empty() {
+			anyhow::bail!("the node \"{name}\" needs its password");
+		}
+
 		for password in [&self.password, &self.config_password] {
-			if password.is_empty() || HeaderValue::from_bytes(password.as_bytes()).is_err() {
-				anyhow::bail!("the node \"{name}\" needs its password and its config_password");
+			if HeaderValue::from_bytes(password.as_bytes()).is_err() {
+				anyhow::bail!("a password of the node \"{name}\" has a character that cannot be sent");
 			}
 		}
 
@@ -98,8 +112,33 @@ impl Node {
 		self.url.trim_end_matches('/')
 	}
 
+	pub fn has_config(&self) -> bool {
+		!self.config_password.is_empty()
+	}
+
+	/* Any Lavalink node answers this one, with its own password only */
+	pub async fn ask_stats(&self, client: &Client) -> Result<Stats, Failure> {
+		let response = client
+			.get(format!("{}/v4/stats", self.address()))
+			.header(AUTHORIZATION, self.password.as_bytes())
+			.send()
+			.await?;
+
+		match response.status() {
+			StatusCode::OK => Ok(response.json().await?),
+			StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => Err(Failure::WrongNodePassword),
+			/* The proxy in front of a node answers this while the node restarts */
+			status if status.is_server_error() => Err(Failure::Unreachable),
+			status => Err(Failure::Other(status.to_string())),
+		}
+	}
+
 	/* GET reads the config, PATCH changes it, DELETE goes back to application.yml. Each one answers the config */
 	pub async fn ask(&self, client: &Client, method: Method, changes: Option<&Map<String, Value>>) -> Result<Config, Failure> {
+		if !self.has_config() {
+			return Err(Failure::NoConfigPassword);
+		}
+
 		let address = format!("{}/v4/sonara/config", self.address());
 
 		let mut request = client

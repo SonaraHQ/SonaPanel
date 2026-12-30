@@ -103,6 +103,29 @@ pub struct Text {
 	pub wrong_node_password: &'static str,
 	pub wrong_config_password: &'static str,
 	pub config_closed: &'static str,
+	pub no_config_password: &'static str,
+	pub metrics: &'static str,
+	pub config: &'static str,
+	pub reading_metrics: &'static str,
+	pub players: &'static str,
+	pub playing: &'static str,
+	pub connected: &'static str,
+	pub processor: &'static str,
+	pub this_node: &'static str,
+	pub whole_machine: &'static str,
+	pub memory: &'static str,
+	pub used: &'static str,
+	pub maximum: &'static str,
+	pub up_since: fn(&str) -> String,
+	pub cores: fn(&str) -> String,
+	pub node_playing: fn(&str) -> String,
+	pub now: &'static str,
+	pub day: &'static str,
+	pub decimal_point: &'static str,
+	pub percent: &'static str,
+	pub megabytes: &'static str,
+	pub gigabytes: &'static str,
+	pub ago: fn(&str) -> String,
 }
 
 static LANGUAGES: [&Text; 8] = [&de::TEXT, &en::TEXT, &es::TEXT, &fr::TEXT, &it::TEXT, &nl::TEXT, &pl::TEXT, &pt::TEXT];
@@ -121,7 +144,7 @@ impl<S: Sync> FromRequestParts<S> for Language {
 }
 
 /* Browsers send the languages from the most to the least wanted */
-fn first_known(accepted: &str) -> &'static Text {
+pub fn first_known(accepted: &str) -> &'static Text {
 	let mut codes = accepted.split(',').filter_map(|language| language.trim().split(['-', ';']).next());
 
 	codes

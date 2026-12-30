@@ -13,10 +13,10 @@ use axum::{
 };
 use reqwest::Client;
 use serde::Deserialize;
-use tokio::{net::TcpListener, signal};
+use tokio::{net::TcpListener, signal, time::sleep};
 
 use crate::{
-	door::Door,
+	door::{Door, lock},
 	node::Node,
 	pages::{assets, routes},
 };
@@ -42,12 +42,26 @@ async fn main() -> anyhow::Result<()> {
 	let file = env::var("SONAPANEL_CONFIG").unwrap_or_else(|_| "sonapanel.toml".to_owned());
 	let site = Arc::new(open(&file)?);
 
+	for index in 0..site.nodes.len() {
+		let site = Arc::clone(&site);
+
+		tokio::spawn(async move {
+			while let Some(node) = site.nodes.get(index) {
+				let answer = node.ask_stats(&site.client).await;
+				let pause = lock(&node.monitor).receive(answer);
+
+				sleep(pause).await;
+			}
+		});
+	}
+
 	let app = Router::new()
 		.route("/", get(Redirect::to("/nodes/1")))
 		.route("/sign-in", get(routes::door).post(routes::sign_in))
 		.route("/sign-out", post(routes::sign_out))
-		.route("/nodes/{number}", get(routes::show).post(routes::apply))
-		.route("/nodes/{number}/reset", post(routes::reset))
+		.route("/nodes/{number}", get(routes::metrics))
+		.route("/nodes/{number}/config", get(routes::show).post(routes::apply))
+		.route("/nodes/{number}/config/reset", post(routes::reset))
 		.route("/panel.webmanifest", get(assets::manifest))
 		.route("/assets/{version}/{name}", get(assets::file))
 		.layer(middleware::from_fn(door::guard))

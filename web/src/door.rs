@@ -31,7 +31,7 @@ const SESSION_LIFETIME: Duration = Duration::from_hours(30 * 24);
 const TRIES: u32 = 10;
 const TRIES_WINDOW: Duration = Duration::from_mins(1);
 
-const POLICY: &str = "default-src 'none'; style-src 'self'; script-src 'self'; font-src 'self'; img-src 'self'; manifest-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
+const POLICY: &str = "default-src 'none'; style-src 'self'; script-src 'self'; font-src 'self'; img-src 'self'; connect-src 'self'; manifest-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
 
 pub struct Door {
 	password: Digest,
@@ -108,7 +108,7 @@ fn same(one: &Digest, other: &Digest) -> bool {
 	verify_slices_are_equal(one.as_ref(), other.as_ref()).is_ok()
 }
 
-fn lock<T>(value: &Mutex<T>) -> MutexGuard<'_, T> {
+pub fn lock<T>(value: &Mutex<T>) -> MutexGuard<'_, T> {
 	value.lock().unwrap_or_else(PoisonError::into_inner)
 }
 

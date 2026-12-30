@@ -58,8 +58,8 @@ pub async fn manifest() -> impl IntoResponse {
 		"name": "SonaPanel",
 		"start_url": "/",
 		"display": "standalone",
-		"background_color": "#141416",
-		"theme_color": "#0f0f11",
+		"background_color": "#131217",
+		"theme_color": "#0e0d11",
 		"icons": [
 			{ "src": address("touch.webp"), "sizes": "180x180", "type": "image/webp" },
 			{ "src": address("logo.svg"), "sizes": "any", "type": "image/svg+xml" },

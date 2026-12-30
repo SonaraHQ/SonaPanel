@@ -10,7 +10,7 @@ use reqwest::Method;
 use serde::Deserialize;
 use tokio::task::JoinSet;
 
-use super::{NodePage, Notice};
+use super::{Menu, NodePage, Notice, metrics::HOURS};
 use crate::{
 	Site,
 	door::{self, Refusal, SignedIn},
@@ -31,6 +31,11 @@ pub enum Done {
 	All,
 	Back,
 	Nothing,
+}
+
+#[derive(Deserialize)]
+pub struct Span {
+	hours: Option<u32>,
 }
 
 #[derive(Deserialize)]
@@ -60,6 +65,31 @@ pub async fn sign_out(State(site): State<Arc<Site>>, headers: HeaderMap) -> impl
 	([(SET_COOKIE, door::cookie(&headers, ""))], Redirect::to("/sign-in"))
 }
 
+pub async fn metrics(
+	State(site): State<Arc<Site>>,
+	signed_in: SignedIn,
+	Language(text): Language,
+	Path(number): Path<usize>,
+	Query(span): Query<Span>,
+) -> Response {
+	let Some(node) = site.node(number) else {
+		return Redirect::to("/").into_response();
+	};
+
+	let page = NodePage {
+		nodes: &site.nodes,
+		node,
+		number,
+		menu: Menu::Metrics {
+			hours: span.hours.filter(|hours| HOURS.contains(hours)).unwrap_or(1),
+		},
+		notice: None,
+		text,
+	};
+
+	Html(page.html(&signed_in)).into_response()
+}
+
 pub async fn show(
 	State(site): State<Arc<Site>>,
 	signed_in: SignedIn,
@@ -75,7 +105,7 @@ pub async fn show(
 
 	let notice = after.done.map(|done| match done {
 		Done::One => Notice::good(text.applied),
-		Done::All => Notice::good((text.applied_to_all)(site.nodes.len())),
+		Done::All => Notice::good((text.applied_to_all)(site.nodes.iter().filter(|node| node.has_config()).count())),
 		Done::Back => Notice::good(text.is_back),
 		Done::Nothing => Notice::good(text.nothing),
 	});
@@ -84,8 +114,10 @@ pub async fn show(
 		nodes: &site.nodes,
 		node,
 		number,
-		config: &config,
-		edits: &Edits::new(),
+		menu: Menu::Config {
+			config: &config,
+			edits: &Edits::new(),
+		},
 		notice,
 		text,
 	};
@@ -117,8 +149,10 @@ pub async fn apply(
 			nodes: &site.nodes,
 			node,
 			number,
-			config: &config,
-			edits: &edits,
+			menu: Menu::Config {
+				config: &config,
+				edits: &edits,
+			},
 			notice,
 			text,
 		};
@@ -137,7 +171,7 @@ pub async fn apply(
 	};
 
 	if changes.is_empty() {
-		return Redirect::to(&format!("/nodes/{number}?done=nothing")).into_response();
+		return Redirect::to(&format!("/nodes/{number}/config?done=nothing")).into_response();
 	}
 
 	let is_for_all = form.get("to").is_some_and(|to| to == "all");
@@ -153,7 +187,7 @@ pub async fn apply(
 		let names = names.clone();
 
 		requests.spawn(async move {
-			let node = site.node(target)?;
+			let node = site.node(target).filter(|node| node.has_config())?;
 			let failure = node.ask(&site.client, Method::PATCH, Some(&changes)).await.err()?;
 
 			tracing::warn!("{}: {names} not changed", node.name);
@@ -169,7 +203,7 @@ pub async fn apply(
 	if failures.is_empty() {
 		let done = if is_for_all { "all" } else { "one" };
 
-		return Redirect::to(&format!("/nodes/{number}?done={done}")).into_response();
+		return Redirect::to(&format!("/nodes/{number}/config?done={done}")).into_response();
 	}
 
 	failures.sort_unstable_by_key(|(target, ..)| *target);
@@ -190,15 +224,17 @@ pub async fn reset(State(site): State<Arc<Site>>, signed_in: SignedIn, Language(
 	if config.is_ok() {
 		tracing::info!("{} is back to its application.yml", node.name);
 
-		return Redirect::to(&format!("/nodes/{number}?done=back")).into_response();
+		return Redirect::to(&format!("/nodes/{number}/config?done=back")).into_response();
 	}
 
 	let page = NodePage {
 		nodes: &site.nodes,
 		node,
 		number,
-		config: &config,
-		edits: &Edits::new(),
+		menu: Menu::Config {
+			config: &config,
+			edits: &Edits::new(),
+		},
 		notice: None,
 		text,
 	};

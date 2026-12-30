@@ -1,6 +1,6 @@
 # SonaPanel Web
 
-Change the [SonaraSrc](https://github.com/SonaraHQ/SonaraSrc) settings of your Lavalink nodes from a browser or a phone. You run it next to your nodes, which need SonaraSrc 1.5.0 or later with a `configPassword`.
+See the metrics of your Lavalink nodes and change their [SonaraSrc](https://github.com/SonaraHQ/SonaraSrc) settings, from a browser or a phone. You run it next to your nodes. The settings need SonaraSrc 1.5.0 or later with a `configPassword`, the metrics work on any Lavalink 4 node.
 
 ## Docker
 
